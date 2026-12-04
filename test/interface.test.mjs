@@ -10,7 +10,7 @@ class Element {
   focus(){}
   getBoundingClientRect(){return {height:44};}
   animate(){return {finished:new Promise(r=>setTimeout(r,5)),cancel(){}};}
-  querySelector(){return this.children.find(x=>x.onclick);}
+  querySelector(selector){return selector === '.pancake-number' ? (this.number ??= new Element()) : this.children.find(x=>x.onclick);}
   showModal(){this.open=true;}
   close(){this.open=false;}
 }
@@ -23,6 +23,10 @@ test('Интерфейс: скрытый минимум, выбор без хо�
   assert.equal(get('minimum').hidden,true);assert.equal(get('minimum').textContent,'');
   get('stack').children[1].onclick();assert.equal(get('moves').textContent,0);
   const pending=get('flip').onclick();
+  const turning=get('stack').children[0];
+  assert.equal(turning.className,'flip-group');
+  assert.deepEqual(turning.children.map(x=>x.dataset.size),[3,2]);
+  assert.equal(get('stack').children[1].dataset.size,1);
   // Calls directly model queued/rapid events despite disabled UI controls.
   get('flip').onclick();get('restart').onclick();get('teacher').onclick();
   assert.equal(get('levels').children[0].disabled,true);

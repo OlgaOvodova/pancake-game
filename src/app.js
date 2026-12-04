@@ -36,7 +36,7 @@ function render() {
   $('stack').replaceChildren(...l.stack.map((v,i) => {
     const b = document.createElement('button'); b.className = 'pancake-row'; b.dataset.size = v;
     b.style.setProperty('--width', `${25+v/t.initial.length*67}%`);
-    b.innerHTML = `<span class="pancake">${v}</span>`;
+    b.innerHTML = `<span class="pancake"><span class="pancake-number">${v}</span></span>`;
     b.disabled = busy || done || i === 0;
     b.setAttribute('aria-label', i === 0 ? `Блин размера ${v}, самый верхний` : `Блин размера ${v}. Выбрать верхние ${i+1} блинов`);
     b.setAttribute('aria-pressed', String(selected === i+1));
@@ -80,12 +80,30 @@ async function performFlip() {
   document.querySelectorAll('.level,.pancake-row').forEach(el => el.disabled = true);
   const rows = [...$('stack').children], reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const height = rows[0].getBoundingClientRect().height;
-  const animations = rows.slice(0,k).map((el,i) => el.animate(reduced ? [{opacity:1},{opacity:.6},{opacity:1}] : [
-    {transform:'translate(0,0)',offset:0},
-    {transform:`translate(${i%2 ? 18 : -18}px,${(k-1-2*i)*height*.5}px) scale(.96)`,offset:.5},
-    {transform:`translate(0,${(k-1-2*i)*height}px)`,offset:1}
-  ], {duration:reduced ? 50 : 560,easing:'ease-in-out',fill:'forwards'}));
-  try { await Promise.all(animations.map(a => a.finished)); }
+  // One rigid group rotates about its centre. Its layout height stays unchanged,
+  // so every row below the spatula remains exactly where it was.
+  const group = document.createElement('div');
+  group.className = 'flip-group';
+  group.style.height = `${k * height}px`;
+  group.append(...rows.slice(0,k));
+  $('stack').replaceChildren(group, ...rows.slice(k));
+  const timing = {duration:reduced ? 60 : 660,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'};
+  const animations = [];
+  try {
+    animations.push(group.animate(reduced ? [{opacity:1},{opacity:.6},{opacity:1}] : [
+      {transform:'perspective(1000px) translateY(0) rotateX(0deg)',offset:0},
+      {transform:'perspective(1000px) translateY(-18px) rotateX(90deg)',offset:.5},
+      {transform:'perspective(1000px) translateY(0) rotateX(180deg)',offset:1}
+    ], timing));
+    if (!reduced) for (const row of rows.slice(0,k)) {
+      // Counter-rotate only the label; the pancakes themselves turn as a block.
+      animations.push(row.querySelector('.pancake-number').animate([
+        {transform:'rotateX(0deg)'}, {transform:'rotateX(-180deg)'}
+      ], timing));
+    }
+    await Promise.all(animations.map(a => a.finished));
+  }
+  catch { /* An interrupted/unavailable animation still commits exactly one move. */ }
   finally {
     // Exactly one state mutation per animation. No navigation can race this commit.
     l.stack = flip(l.stack,k); l.history.push(k); record(l,tasks[state.last]);
