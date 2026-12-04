@@ -1,5 +1,6 @@
 import { tasks } from './tasks.js';
 import { KEY, fresh, restore, flip, sorted, unlocked, record, restart, undo } from './core.js';
+import { pancakes, turns } from './ru.js';
 const $ = id => document.getElementById(id);
 let state;
 try { state = restore(localStorage.getItem(KEY), tasks); } catch { state = fresh(tasks); }
@@ -32,13 +33,22 @@ function render() {
   $('level-label').textContent = `ЗАКАЗ ${String(t.id).padStart(2,'0')} / 15`;
   $('level-title').textContent = done ? 'Стопка готова!' : 'Собери стопку';
   $('level-title').tabIndex = -1;
-  $('size-label').textContent = `${t.initial.length} блинов`;
+  $('size-label').textContent = pancakes(t.initial.length);
   $('stack').replaceChildren(...l.stack.map((v,i) => {
     const b = document.createElement('button'); b.className = 'pancake-row'; b.dataset.size = v;
     b.style.setProperty('--width', `${25+v/t.initial.length*67}%`);
-    b.innerHTML = `<span class="pancake"><span class="pancake-number">${v}</span></span>`;
+    b.innerHTML = `<span class="pancake"><span class="pancake-number">${v}</span></span>
+      <svg class="spatula" viewBox="0 0 196 64" aria-hidden="true" focusable="false">
+        <path d="M69 27h47v10H69z" fill="#9baeb4" stroke="#5d737c" stroke-width="2"/>
+        <path d="M16 13h49c8 0 15 6 18 14l3 5-3 5c-3 8-10 14-18 14H16c-7 0-11-5-11-12V25c0-7 4-12 11-12z" fill="#d5e1e5" stroke="#5d737c" stroke-width="2.5"/>
+        <path d="M17 17h45" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <g stroke="#81969e" stroke-width="4" stroke-linecap="round"><path d="M24 24v16"/><path d="M38 24v16"/><path d="M52 24v16"/><path d="M66 26v12"/></g>
+        <rect x="110" y="23" width="79" height="18" rx="8" fill="#a86537" stroke="#653a24" stroke-width="2.5"/>
+        <path d="M119 27h49" stroke="#d9985c" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="178" cy="32" r="3" fill="#fff8e9" stroke="#653a24" stroke-width="1.5"/>
+      </svg>`;
     b.disabled = busy || done || i === 0;
-    b.setAttribute('aria-label', i === 0 ? `Блин размера ${v}, самый верхний` : `Блин размера ${v}. Выбрать верхние ${i+1} блинов`);
+    b.setAttribute('aria-label', i === 0 ? `Блин размера ${v}, самый верхний` : `Блин размера ${v}. Выбрать верхние ${pancakes(i+1)}`);
     b.setAttribute('aria-pressed', String(selected === i+1));
     b.onclick = () => { if (busy || done || i === 0) return; selected = i+1; preview(); [...$('stack').children].forEach((el,j) => el.setAttribute('aria-pressed',String(j+1===selected))); updateControls(); };
     b.onpointerenter = e => { if (e.pointerType === 'mouse' && !busy && !done && i>0) { hovered = i+1; preview(); } };
@@ -47,8 +57,8 @@ function render() {
   }));
   $('moves').textContent = l.history.length; $('best').textContent = l.best ?? '—';
   $('minimum').hidden = !l.revealed;
-  $('minimum').textContent = l.revealed ? `Кратчайший путь: ${t.minimum} переворотов` : '';
-  $('history').replaceChildren(...l.history.map(k => { const li = document.createElement('li'); li.textContent = `Перевернуть верхние ${k}`; return li; }));
+  $('minimum').textContent = l.revealed ? `Кратчайший путь: ${turns(t.minimum)}` : '';
+  $('history').replaceChildren(...l.history.map(k => { const li = document.createElement('li'); li.textContent = `Перевернуть верхние ${pancakes(k)}`; return li; }));
   $('empty-history').hidden = l.history.length > 0;
   $('history').scrollTop = $('history').scrollHeight;
   $('tip').hidden = state.last !== 0 || done;
@@ -57,7 +67,7 @@ function render() {
     const optimal = l.history.length === t.minimum;
     result.className = 'result' + (optimal ? ' optimal' : '');
     const title = document.createElement('strong'); title.textContent = optimal ? '★ Кратчайший путь найден!' : '✓ Стопка собрана!'; result.append(title);
-    const p = document.createElement('p'); p.textContent = optimal ? `${l.history.length} переворотов — кратчайший путь найден!` : `Готово! Ты справился за ${l.history.length} переворотов. Эту стопку можно собрать за ${t.minimum}. Попробуешь найти кратчайший путь?`; result.append(p);
+    const p = document.createElement('p'); p.textContent = optimal ? `${turns(l.history.length)} — кратчайший путь найден!` : `Готово! Ты справился за ${turns(l.history.length)}. Эту стопку можно собрать за ${turns(t.minimum)}. Попробуешь найти кратчайший путь?`; result.append(p);
     const retry = document.createElement('button'); retry.textContent = optimal ? 'Ещё раз' : 'Попробовать короче'; retry.onclick = startAgain; result.append(retry);
     if (state.last < tasks.length-1) { const next = document.createElement('button'); next.className = 'primary'; next.textContent = 'Следующее задание'; next.onclick = () => { if(busy) return; state.last++; selected = hovered = null; save(); render(); $('level-title').focus(); }; result.append(next); }
     else { const p = document.createElement('p'); p.textContent = 'Последний заказ готов. Возвращайся к другим стопкам за звёздами!'; result.append(p); }
@@ -71,7 +81,7 @@ function updateControls() {
   $('undo').disabled = busy || done || current().history.length === 0;
   $('restart').disabled = busy;
   $('teacher').disabled = busy; $('settings').disabled = busy;
-  $('selection').textContent = busy ? 'Переворачиваем…' : done ? 'Заказ выполнен. Можно попробовать ещё раз!' : selected ? `Перевернуть верхние ${selected} блинов` : 'Выбери блин, под который поставить лопаточку';
+  $('selection').textContent = busy ? 'Переворачиваем…' : done ? 'Заказ выполнен. Можно попробовать ещё раз!' : selected ? `Перевернуть верхние ${pancakes(selected)}` : 'Выбери блин, под который поставить лопаточку';
 }
 async function performFlip() {
   if (busy || selected === null || sorted(current().stack)) return;
